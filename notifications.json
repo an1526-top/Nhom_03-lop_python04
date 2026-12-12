@@ -1,0 +1,56 @@
+[
+  {
+    "username": "mylinh",
+    "message": "Chúc mừng! Hồ sơ A4EFF75E học bổng HB006 đã được duyệt.",
+    "created_at": "11/12/2026 08:45",
+    "read": false
+  },
+  {
+    "username": "nguyenb",
+    "message": "Chúc mừng! Hồ sơ 5EFA41CD học bổng HB006 đã được duyệt.",
+    "created_at": "11/12/2026 08:45",
+    "read": false
+  },
+  {
+    "username": "dangc",
+    "message": "Chúc mừng! Hồ sơ B38D21C9 học bổng HB006 đã được duyệt.",
+    "created_at": "11/12/2026 08:45",
+    "read": false
+  },
+  {
+    "username": "vana",
+    "message": "Chúc mừng! Hồ sơ A7C7CC00 học bổng HB006 đã được duyệt.",
+    "created_at": "11/12/2026 08:45",
+    "read": true
+  },
+  {
+    "username": "buid",
+    "message": "Chúc mừng! Hồ sơ 49C5742E học bổng HB006 đã được duyệt.",
+    "created_at": "11/12/2026 08:45",
+    "read": false
+  },
+  {
+    "username": "mylinh",
+    "message": "Hồ sơ 7299EE7A của học bổng HB001: Đã duyệt.",
+    "created_at": "11/12/2026 08:46",
+    "read": false
+  },
+  {
+    "username": "mylinh",
+    "message": "Hồ sơ 661612F0 của học bổng HB005: Từ chối.",
+    "created_at": "11/12/2026 08:46",
+    "read": false
+  },
+  {
+    "username": "nguyenb",
+    "message": "Hồ sơ 89F8E7B7 của học bổng HB001: Từ chối.",
+    "created_at": "11/12/2026 08:46",
+    "read": false
+  },
+  {
+    "username": "vana",
+    "message": "Hồ sơ 2AB4B0B8 của học bổng HB001: Từ chối.",
+    "created_at": "11/12/2026 08:46",
+    "read": true
+  }
+]

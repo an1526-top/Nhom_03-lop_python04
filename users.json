@@ -1,0 +1,74 @@
+[
+  {
+    "username": "minhthu",
+    "email": "an123@gmail.com",
+    "salt": "36b198637a55d588422e0987dcade7e7",
+    "password_hash": "156b51fc125d5e35dccc251c4764bb489e8a96839252f1c5bfd97ab11cf7a6f4",
+    "role": "student",
+    "full_name": "Nguyễn Hoàng Minh Thư",
+    "student_id": "2044240002"
+  },
+  {
+    "username": "anbui",
+    "email": "an12@gmail.com",
+    "salt": "2351c24a0549bc645932b990acbbfa3c",
+    "password_hash": "f0267c6d2e7a19f352defa1c4fb2cd7e391d07881385d57574020fd142bd4cd2",
+    "role": "student",
+    "full_name": "Bùi Nguyễn Nguyệt An",
+    "student_id": "2044240001"
+  },
+  {
+    "username": "vanb",
+    "email": "bbb123@gmail.com",
+    "salt": "54c7a8aafdb64f90d2b7fbb39b0f23e1",
+    "password_hash": "54d58874564b35a11c2ad2136db6a5b739b61054c3578de8dfe19d009da2f05f",
+    "role": "student",
+    "full_name": "Nguyễn Văn B",
+    "student_id": "SV016"
+  },
+  {
+    "username": "vana",
+    "email": "aaa123@gmail.com",
+    "salt": "b59448b396f02c6eae298cbe66566085",
+    "password_hash": "fb27700daa494e7a5303cddc1296e82c7f8eb44958aed4ddda71ebe0b5e13366",
+    "role": "student",
+    "full_name": "Nguyễn Văn A",
+    "student_id": "SV001"
+  },
+  {
+    "username": "nguyenb",
+    "email": "abc123@gmail.com",
+    "salt": "eabc206f1cde96461b85b6e937a24d84",
+    "password_hash": "487c3632fac3c781688e61391ab57c7d61fff30daf96dd64a5ac7cdde25325af",
+    "role": "student",
+    "full_name": "Nguyễn Văn B",
+    "student_id": "SV002"
+  },
+  {
+    "username": "dangc",
+    "email": "ccc123@gmail.com",
+    "salt": "4bdc4d86a6537a73f1887ee5954795c1",
+    "password_hash": "02182af2cb92973706a81cef1a9fa1819ef2f3541cf5a4543670ff8a451dfbc0",
+    "role": "student",
+    "full_name": "Đặng Văn C",
+    "student_id": "SV003"
+  },
+  {
+    "username": "buid",
+    "email": "cdc123@gmail.com",
+    "salt": "7bd5e542269651018172ab1f39a72890",
+    "password_hash": "6828243495af5912ce857b45d5b44eaed7f663311f9a31112d33e0055daf298b",
+    "role": "student",
+    "full_name": "Bùi Thị D",
+    "student_id": "SV004"
+  },
+  {
+    "username": "mylinh",
+    "email": "mylinh123@gmail.com",
+    "salt": "aa2fff9a12ed4e7b7d16225b5e4d5b09",
+    "password_hash": "6fba4ba76aaa5212b7ee7893e25dd5bbad148d162910fe6756061e0c3b82fced",
+    "role": "student",
+    "full_name": "Đặng Mỹ Linh",
+    "student_id": "SV005"
+  }
+]
