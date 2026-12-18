@@ -45,7 +45,7 @@ Dữ liệu lưu trong thư mục `data/`:
 - `applications.json`: hồ sơ đăng ký.
 - `notifications.json`: thông báo kết quả.
 
-Không xóa các file JSON nếu muốn giữ dữ liệu. Bản ZIP V4 chứa các bảng JSON trống.
+Không xóa các file JSON nếu muốn giữ dữ liệu. Bản ZIP hiện tại giữ nguyên các bảng JSON từ bản nguồn trước.
 
 ## 8. Quy tắc nghiệp vụ
 - GPA dùng thang 0-10.
@@ -56,17 +56,14 @@ Không xóa các file JSON nếu muốn giữ dữ liệu. Bản ZIP V4 chứa c
 - Đây là ứng dụng desktop phục vụ học tập; dữ liệu mẫu và tài khoản Admin cố định chỉ phù hợp môi trường demo, không dùng làm hệ thống triển khai thật.
 
 
-## Khôi phục mật khẩu bằng OTP (chế độ demo)
+## Khôi phục mật khẩu bằng OTP gửi email thật
 
-1. Tại màn hình đăng nhập, chọn **Quên mật khẩu?**.
-2. Nhập email đã đăng ký tài khoản sinh viên và chọn **Tạo mã OTP**.
-3. Ứng dụng tự tạo mã OTP gồm 6 chữ số và hiển thị mã trong hộp thoại để phục vụ demo.
-4. Nhập mã OTP, mật khẩu mới và xác nhận mật khẩu mới.
-5. Chọn **Tạo mật khẩu** để hoàn tất.
-
-Mã OTP có hiệu lực trong 5 phút và tối đa 5 lần nhập sai. Mã OTP chỉ được lưu tạm trong bộ nhớ ứng dụng dưới dạng mã băm; sau khi sử dụng thành công, mã sẽ bị hủy.
-
-**Lưu ý:** Đây là cách triển khai phục vụ bài tập/demo. Vì mã OTP được hiển thị ngay trong ứng dụng nên không phù hợp để sử dụng trong hệ thống thực tế. Khi triển khai thực tế, cần gửi OTP đến email hoặc số điện thoại đã xác minh.
+1. Trên máy quản trị chạy CAU_HINH_EMAIL.bat. Dùng tài khoản Gmail riêng để gửi thư; bật xác minh hai bước và tạo mật khẩu ứng dụng tại https://myaccount.google.com/apppasswords.
+2. Nhập địa chỉ Gmail gửi thư và mật khẩu ứng dụng 16 ký tự vào cửa sổ cấu hình (không nhập mật khẩu đăng nhập Gmail). Chương trình kiểm tra SMTP và lưu mật khẩu trong kho xác thực của hệ điều hành; source không chứa mật khẩu.
+3. Chạy main.py như bình thường. Sinh viên vào Quên mật khẩu, nhập email đã đăng ký, nhấn Gửi mã OTP.
+4. Kiểm tra hộp thư đến/Spam, nhập mã OTP rồi nhập và xác nhận mật khẩu mới. OTP có hiệu lực 5 phút, tối đa 5 lần thử, một lần sử dụng và có giới hạn gửi lại 60 giây.
+5. Cần mạng Internet. Nếu Google không cho phép mật khẩu ứng dụng đối với tài khoản trường/tổ chức, dùng tài khoản Gmail riêng được phép. Không đăng mật khẩu ứng dụng lên GitHub.
+6. Cấu hình được lưu riêng trên từng máy; có thể chạy lại CAU_HINH_EMAIL.bat nếu cần đổi tài khoản gửi. Tài khoản Admin mẫu cố định không hỗ trợ OTP.
 
 
 ## Bản nâng cấp giao diện và phân loại
@@ -74,8 +71,8 @@ Mã OTP có hiệu lực trong 5 phút và tối đa 5 lần nhập sai. Mã OTP
 - Admin chỉ chọn một trong bốn nhóm học bổng. Dữ liệu cũ được tự ánh xạ vào bốn nhóm khi đọc.
 - Minh chứng mới được sao chép vào `data/evidence/`; giữ thư mục này khi chuyển máy. Tệp cũ không có trong ZIP không thể khôi phục.
 - Xem minh chứng bằng trình xem mặc định; để xem ảnh và zoom ngay trong ứng dụng, cài tùy chọn `python -m pip install Pillow`. PDF mở bằng trình đọc mặc định.
-- OTP hiển thị tại ứng dụng, chỉ phù hợp demo, không phải xác minh quyền sở hữu email thực tế.
-- Chạy `run.bat` trên Windows hoặc `python main.py`. Không bắt buộc cài thư viện ngoài.
+- OTP được gửi đến email đã đăng ký; không hiển thị mã trên giao diện. Email phải được sở hữu và kiểm tra bởi sinh viên.
+- Chạy `run.bat` trên Windows hoặc `python main.py`. Các chức năng cơ bản chạy bằng thư viện chuẩn. QR ảnh/PDF và cấu hình Gmail cần thư viện bổ sung.
 
 ## Cập nhật giao diện lần 2
 
@@ -94,3 +91,20 @@ Mã OTP có hiệu lực trong 5 phút và tối đa 5 lần nhập sai. Mã OTP
 - Chỉ hiển thị tên và nhóm học bổng; mỗi học bổng có một dòng phân loại, kể cả học bổng trùng tên.
 - Giữ trường category nội bộ để tương thích dữ liệu V3 và công thức điểm xét cũ; không có trường loại học bổng trên giao diện. Học bổng mới thuộc nhóm tài năng và nghiên cứu dùng trọng số 50/50 như cơ chế V3 khi chọn nhóm này.
 - Giữ 10 học bổng và tài khoản sinh viên có trong ZIP V3. Chỉ xóa hồ sơ đăng ký, thông báo xét duyệt và đặt số suất đã cấp về 0. Tài khoản Admin mặc định vẫn hoạt động.
+
+## Giấy chứng nhận đạt học bổng (QR mở ảnh)
+
+1. Chạy CAI_THU_VIEN_PDF.bat một lần để cài Pillow và ReportLab (hoặc python -m pip install -r requirements.txt).
+2. Chạy main.py. Sinh viên chọn hồ sơ Đã duyệt trong Hồ sơ của tôi, nhấn Cấp giấy chứng nhận.
+3. Điện thoại và máy tính phải cùng mạng Wi-Fi/mạng nội bộ. Giữ cửa sổ chứng nhận mở và quét QR. Trình duyệt điện thoại sẽ mở trực tiếp ảnh PNG chứng nhận.
+4. Nếu Windows hỏi quyền tường lửa, chỉ cho phép trên mạng riêng (Private). Một số mạng Wi-Fi công cộng hoặc mạng khách chặn kết nối giữa thiết bị; khi đó dùng cùng mạng riêng/điểm phát Wi-Fi, không tắt tường lửa.
+5. Có thể mở ảnh trên trình duyệt máy tính, lưu ảnh PNG, PDF và mã QR riêng. Ảnh và PDF chứng nhận không in mã QR. Liên kết QR có token ngẫu nhiên, chỉ chia sẻ một ảnh trong phiên hiện tại; hết hiệu lực khi đóng cửa sổ. Không đưa dữ liệu ra Internet.
+6. Mã chứng nhận và ngày cấp được lưu ổn định trong data/certificates.json. Bản chứng nhận phục vụ đồ án, không có chữ ký/con dấu chính thức.
+
+
+## Kiểm tra MSSV, ngân sách và yêu cầu minh chứng
+
+- MSSV mới phải đúng mẫu SV + 3 chữ số, ví dụ SV001. Dữ liệu tài khoản/hồ sơ cũ được giữ nguyên; tài khoản có MSSV cũ không đúng mẫu không thể nộp hồ sơ mới bằng mã đó.
+- Tổng ngân sách = tổng số suất × giá trị mỗi suất hiện hành. Suất đã cấp/Tổng = số hồ sơ đã duyệt / tổng số suất. Ngân sách khả dụng = (tổng số suất - số hồ sơ đã duyệt của đúng mã học bổng) × giá trị mỗi suất hiện hành. Chờ duyệt và từ chối không trừ ngân sách. Thay đổi giá trị mỗi suất sẽ tính lại theo giá trị hiện hành, vì dữ liệu cũ không lưu giá trị riêng tại thời điểm duyệt.
+- Danh sách học bổng và thẻ đăng ký đều yêu cầu minh chứng kết quả học tập và rèn luyện. Học bổng tài năng/nghiên cứu, vượt khó, hỗ trợ và nữ sinh STEM yêu cầu kèm ảnh giấy chứng nhận tương ứng (ít nhất một ảnh PNG/JPG/JPEG).
+- Nội dung giấy chứng nhận phải do quản trị viên kiểm tra thủ công. Hệ thống không dùng OCR hay tự xác minh tính thật của minh chứng.
