@@ -1,8 +1,11 @@
 import tkinter as tk
+import base64
 import os
 import re
 import sys
 import subprocess
+import threading
+import queue
 from pathlib import Path
 from datetime import date
 from .models import GROUPS
@@ -11,6 +14,7 @@ from tkinter import ttk, messagebox, filedialog
 from datetime import datetime
 from .services import ScholarshipService, BusinessError
 from . import auth
+from . import certificates
 
 BG = "#f1f5f9"
 SURFACE = "#ffffff"
@@ -402,7 +406,7 @@ class ScholarshipApp:
                    command=self.show_login).pack(anchor="w", pady=(0, 10))
         tk.Label(box, text="QUÊN MẬT KHẨU", bg=SURFACE, fg=NAVY,
                  font=("Segoe UI", 20, "bold")).pack()
-        tk.Label(box, text="Nhập email đã đăng ký để tạo mã OTP gồm 6 chữ số (bản demo hiển thị mã ngay trên ứng dụng).",
+        tk.Label(box, text="Nhập email đã đăng ký để nhận mã OTP 6 chữ số qua email. Mã có hiệu lực trong 5 phút.",
                  bg=SURFACE, fg=TEXT_MUTED, font=("Segoe UI", 10),
                  wraplength=430).pack(pady=(6, 18))
         form = tk.Frame(box, bg=SURFACE)
@@ -422,7 +426,8 @@ class ScholarshipApp:
         otp_row = tk.Frame(form, bg=SURFACE)
         otp_row.pack(fill="x")
         ttk.Entry(otp_row, textvariable=self.reset_otp_var).pack(side="left", fill="x", expand=True)
-        ttk.Button(otp_row, text="Tạo mã OTP", command=self.do_send_reset_otp).pack(side="right", padx=(8, 0))
+        self.send_otp_button = ttk.Button(otp_row, text="Gửi mã OTP", command=self.do_send_reset_otp)
+        self.send_otp_button.pack(side="right", padx=(8, 0))
         add_field("Mật khẩu mới (ít nhất 6 ký tự)", self.reset_new_password_var, True)
         add_field("Nhập lại mật khẩu mới", self.reset_confirm_var, True)
         ttk.Button(box, text="TẠO MẬT KHẨU",
@@ -430,15 +435,37 @@ class ScholarshipApp:
                        fill="x", pady=(16, 8), ipady=3)
 
     def do_send_reset_otp(self):
-        try:
-            otp = auth.send_password_reset_otp(self.reset_email_var.get())
-            self.reset_otp_var.set("")
-            messagebox.showinfo(
-                "MÃ OTP DEMO",
-                f"Mã OTP của bạn là: {otp}\n\nMã có hiệu lực trong 5 phút và tối đa 5 lần nhập sai.\n\nĐây là chế độ demo: mã được hiển thị trực tiếp trên ứng dụng, không gửi email."
-            )
-        except (ValueError, RuntimeError) as e:
-            messagebox.showerror("Không thể tạo OTP", str(e))
+        email = self.reset_email_var.get()
+        button = self.send_otp_button
+        button.configure(state="disabled", text="Đang gửi...")
+        result = queue.Queue()
+
+        def send():
+            try:
+                auth.send_password_reset_otp(email)
+                result.put(None)
+            except Exception as exc:
+                result.put(str(exc))
+
+        def poll():
+            if not button.winfo_exists():
+                return
+            try:
+                error = result.get_nowait()
+            except queue.Empty:
+                self.root.after(100, poll)
+                return
+            button.configure(state="normal", text="Gửi mã OTP")
+            if error:
+                messagebox.showerror("Không thể gửi OTP", error)
+            else:
+                self.reset_otp_var.set("")
+                messagebox.showinfo("Đã gửi OTP",
+                    f"Mã OTP đã được gửi tới {email.strip()}.\n"
+                    "Hãy kiểm tra hộp thư đến và thư rác (Spam). Mã có hiệu lực trong 5 phút.")
+
+        threading.Thread(target=send, daemon=True).start()
+        self.root.after(100, poll)
 
     def do_reset_password(self):
         if self.reset_new_password_var.get() != self.reset_confirm_var.get():
@@ -497,7 +524,7 @@ class ScholarshipApp:
 
         fields = [
             ("full_name", "Họ và tên", False),
-            ("student_id", "Mã số sinh viên (MSSV)", False),
+            ("student_id", "Mã số sinh viên (MSSV - ví dụ SV001)", False),
             ("email", "Email", False),
             ("username", "Tên đăng nhập", False),
             ("password", "Mật khẩu (tối thiểu 6 ký tự)", True),
@@ -722,7 +749,7 @@ class ScholarshipApp:
         cat_hdr.pack(fill="x")
         tk.Label(
             cat_hdr,
-            text="Danh sách phân loại học bổng kèm tiêu chí GPA và Điểm rèn luyện (ĐRL) tối thiểu hiện hành:",
+            text="Danh sách phân loại học bổng, số suất đã cấp, tiêu chí xét duyệt và ngân sách:",
             bg=SURFACE,
             fg=TEXT_MAIN,
             font=("Segoe UI", 10, "bold"),
@@ -730,12 +757,14 @@ class ScholarshipApp:
 
         self.cat_tree = self.tree(
             p,
-            ("group", "cat", "count", "gpa_range", "drl_range"),
-            ("Nhóm học bổng", "Tên học bổng", "Tổng số suất", "GPA tối thiểu", "ĐRL tối thiểu"),
-            (280, 300, 105, 145, 145),
+            ("group", "cat", "count", "gpa_range", "drl_range", "total_budget", "budget"),
+            ("Nhóm học bổng", "Tên học bổng", "Suất đã cấp/Tổng", "GPA tối thiểu", "ĐRL tối thiểu", "Tổng ngân sách", "Ngân sách khả dụng"),
+            (200, 215, 120, 95, 95, 145, 155),
         )
         self.cat_tree.column("group", anchor="center")
         self.cat_tree.column("cat", anchor="center")
+        self.cat_tree.column("total_budget", anchor="center")
+        self.cat_tree.column("budget", anchor="center")
         self.refresh_categories()
 
         p = ttk.Frame(nb, padding=14)
@@ -1098,6 +1127,12 @@ class ScholarshipApp:
         if not v:
             return
         try:
+            if approve:
+                scholarship = self.svc.get_scholarship(v[9])
+                if scholarship.has_special_evidence and not messagebox.askyesno(
+                        "Xác nhận minh chứng",
+                        scholarship.evidence_details[1] + "\n\nBạn đã kiểm tra nội dung minh chứng và xác nhận hồ sơ đáp ứng yêu cầu chưa?"):
+                    return
             app = self.svc.review_application(v[0], approve)
             users = json_users()
             target = next(
@@ -1122,6 +1157,11 @@ class ScholarshipApp:
             messagebox.showwarning("Thiếu mã", "Nhập mã học bổng để duyệt tự động.")
             return
         try:
+            scholarship = self.svc.get_scholarship(code)
+            if scholarship.has_special_evidence and not messagebox.askyesno(
+                    "Xác nhận minh chứng trước khi duyệt tự động",
+                    scholarship.evidence_details[1] + "\n\nChức năng tự động chỉ xét điểm. Bạn đã kiểm tra nội dung minh chứng của tất cả hồ sơ chờ duyệt chưa? Nếu chưa, hãy xét từng hồ sơ."):
+                return
             done = self.svc.approve_by_ranking(code)
             users = json_users()
             for app in done:
@@ -1218,14 +1258,27 @@ class ScholarshipApp:
             anchor="w"
         )
 
+        requirement_box = tk.Frame(p, bg=SURFACE, padx=14, pady=10,
+                                   highlightthickness=1, highlightbackground=BORDER_LIGHT)
+        requirement_box.pack(side="bottom", fill="x", pady=(8, 0))
+        tk.Label(requirement_box, text="YÊU CẦU MINH CHỨNG", bg=SURFACE, fg=NAVY,
+                 font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        self.student_requirement = tk.Label(requirement_box,
+                 text="Chọn một học bổng trong danh sách để xem yêu cầu minh chứng chi tiết.",
+                 bg=SURFACE, fg=TEXT_BODY, justify="left", anchor="w", wraplength=850)
+        self.student_requirement.pack(fill="x", pady=(4, 0))
+        self.student_requirement.bind("<Configure>",
+            lambda event: self.student_requirement.configure(wraplength=max(100, event.width-8)))
         self.student_sch_tree = self.tree(
             p,
-            ("code", "name", "category", "fund", "gpa", "drl", "slots", "deadline"),
-            ("Mã", "Tên học bổng", "Nhóm học bổng", "Giá trị", "GPA tối thiểu", "ĐRL tối thiểu", "Số suất còn", "Hạn nộp"),
-            (80, 210, 160, 115, 100, 100, 95, 105),
+            ("code", "name", "category", "fund", "gpa", "drl", "slots", "deadline", "requirement"),
+            ("Mã", "Tên học bổng", "Nhóm học bổng", "Giá trị", "GPA tối thiểu", "ĐRL tối thiểu", "Số suất còn", "Hạn nộp", "Minh chứng yêu cầu"),
+            (70, 190, 150, 90, 80, 80, 80, 90, 235),
         )
         self.student_sch_tree.column("name", anchor="w")
         self.student_sch_tree.column("category", anchor="w")
+        self.student_sch_tree.column("requirement", anchor="w")
+        self.student_sch_tree.bind("<<TreeviewSelect>>", self.show_student_requirement)
         self.refresh_student_sch()
 
         p = ttk.Frame(nb, padding=14)
@@ -1250,7 +1303,7 @@ class ScholarshipApp:
         )
         ttk.Entry(top_box, textvariable=self.apply_name, width=20).grid(row=0, column=1, padx=(0, 14), pady=5, sticky="ew")
 
-        tk.Label(top_box, text="MSSV:", bg=SURFACE, fg=TEXT_MAIN, font=("Segoe UI", 9, "bold")).grid(
+        tk.Label(top_box, text="MSSV (SV001):", bg=SURFACE, fg=TEXT_MAIN, font=("Segoe UI", 9, "bold")).grid(
             row=0, column=2, padx=(0, 6), pady=5, sticky="w"
         )
         ttk.Entry(top_box, textvariable=self.apply_mssv, width=16).grid(row=0, column=3, padx=(0, 14), pady=5, sticky="ew")
@@ -1367,12 +1420,20 @@ class ScholarshipApp:
             side="left", padx=8
         )
 
+        self.certificate_button = ttk.Button(
+            act_bar, text="Cấp giấy chứng nhận", style="Primary.TButton",
+            command=self.open_my_certificate, state="disabled",
+        )
+        self.certificate_button.pack(side="left", padx=8)
+        tk.Label(p, text="Chọn hồ sơ Đã duyệt để cấp giấy chứng nhận và xem mã QR.",
+                 bg=BG, fg=TEXT_MUTED, anchor="w").pack(fill="x", pady=(8, 2))
         self.my_tree = self.tree(
             p,
             ("id", "code", "gpa", "drl", "status", "date"),
             ("Mã hồ sơ", "Mã học bổng", "GPA", "ĐRL", "Trạng thái", "Ngày nộp"),
             (115, 115, 80, 80, 130, 170),
         )
+        self.my_tree.bind("<<TreeviewSelect>>", self.update_certificate_button)
         self.refresh_my_apps()
 
         p = ttk.Frame(nb, padding=14)
@@ -1586,6 +1647,15 @@ class ScholarshipApp:
                 self.cards_canvas.yview_moveto(child.winfo_y()/max(1,self.cards_container.winfo_height()))
                 break
 
+    def show_student_requirement(self, event=None):
+        selection = self.student_sch_tree.selection()
+        if not selection:
+            self.student_requirement.config(text="Chọn một học bổng trong danh sách để xem yêu cầu minh chứng chi tiết.")
+            return
+        code = self.student_sch_tree.item(selection[0], "values")[0]
+        scholarship = self.svc.get_scholarship(code)
+        self.student_requirement.config(text=scholarship.name + ": " + scholarship.evidence_details[1])
+
     def refresh_student_sch(self):
         self.clear_tree(self.student_sch_tree)
         idx = 0
@@ -1603,6 +1673,7 @@ class ScholarshipApp:
                         s.min_training_score,
                         s.available_slots,
                         fmt_date_vn(s.deadline),
+                        s.evidence_details[0],
                     ),
                     tags=("even" if idx % 2 else "odd",),
                 )
@@ -1682,6 +1753,13 @@ class ScholarshipApp:
                 tk.Label(card, text=line_txt, bg=SURFACE, fg=TEXT_BODY, font=("Segoe UI", 10)).pack(
                     anchor="w", padx=8, pady=1
                 )
+
+            evidence_info = tk.Label(card, text="•  Minh chứng: " + s.evidence_details[1],
+                bg=BLUE_SOFT, fg=NAVY, font=("Segoe UI", 10), anchor="w",
+                justify="left", padx=8, pady=7, wraplength=760)
+            evidence_info.pack(fill="x", padx=8, pady=(8, 2))
+            evidence_info.bind("<Configure>", lambda event, label=evidence_info:
+                               label.configure(wraplength=max(100, event.width-18)))
 
             already = s.code.lower() in applied_codes
             btn_frame = tk.Frame(card, bg=SURFACE)
@@ -1773,7 +1851,9 @@ class ScholarshipApp:
     def register_card_scholarship(self, code, gpa, drl):
         try:
             full_name = self.apply_name.get().strip() or self.user.get("full_name", "")
-            mssv = self.apply_mssv.get().strip() or self.user.get("student_id", "")
+            mssv = auth.validate_student_id(self.apply_mssv.get())
+            if mssv != self.user.get("student_id", ""):
+                raise ValueError("MSSV hồ sơ phải trùng với MSSV của tài khoản đang đăng nhập.")
             email = self.apply_email.get().strip() or self.user.get("email", "")
             class_name = self.apply_class.get().strip()
             major = self.apply_major.get().strip()
@@ -1819,6 +1899,135 @@ class ScholarshipApp:
                 values=(a.application_id, a.scholarship_code, a.gpa, a.training_score, a.status, a.submitted_at),
                 tags=(tag,),
             )
+        self.update_certificate_button()
+
+    def update_certificate_button(self, event=None):
+        selection = self.my_tree.selection()
+        approved = bool(selection and self.my_tree.item(selection[0], "values")[4] == "Đã duyệt")
+        self.certificate_button.configure(state="normal" if approved else "disabled")
+
+    def open_my_certificate(self):
+        if not self.user or self.user.get("role") != "student":
+            return
+        row = self.selected(self.my_tree)
+        if not row:
+            return
+        try:
+            from PIL import Image, ImageTk
+            from io import BytesIO
+            from .certificate_share import CertificateShare
+            import webbrowser
+        except ImportError:
+            messagebox.showinfo("Cần cài thư viện",
+                "Chạy CAI_THU_VIEN_PDF.bat một lần để cài thư viện tạo ảnh và PDF.")
+            return
+        try:
+            record = certificates.issue_certificate(self.svc, row[0], self.user["student_id"])
+            share = CertificateShare(record)
+            matrix = certificates.qr_matrix(share.url)
+        except (BusinessError, ValueError, OSError, RuntimeError) as exc:
+            messagebox.showerror("Giấy chứng nhận", str(exc))
+            return
+
+        w = tk.Toplevel(self.root)
+        w.title("Cấp giấy chứng nhận đạt học bổng")
+        w.geometry("1020x620")
+        w.minsize(930, 560)
+        w.configure(bg=BG)
+        w.transient(self.root)
+        w.grab_set()
+        w.bind("<Destroy>", lambda event: share.close() if event.widget == w else None, add="+")
+        header = tk.Frame(w, bg=NAVY, padx=20, pady=12)
+        header.pack(fill="x")
+        tk.Label(header, text="GIẤY CHỨNG NHẬN ĐẠT HỌC BỔNG", bg=NAVY, fg="white",
+                 font=("Segoe UI", 17, "bold")).pack(anchor="w")
+        tk.Label(header, text="Trường Đại học Công Thương TP.HCM",
+                 bg=NAVY, fg="#cbd5e1", font=("Segoe UI", 10)).pack(anchor="w")
+
+        body = tk.Frame(w, bg=SURFACE, padx=12, pady=10,
+                        highlightthickness=1, highlightbackground=BORDER_LIGHT)
+        body.pack(fill="both", expand=True, padx=12, pady=10)
+        body.columnconfigure(0, weight=1)
+        body.columnconfigure(1, weight=0)
+        body.rowconfigure(0, weight=1)
+
+        preview = tk.Label(body, bg=SURFACE)
+        preview.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
+        certified = Image.open(BytesIO(share.image)).convert("RGB")
+
+        def update_preview(event=None):
+            available_w = max(1, preview.winfo_width()-4)
+            available_h = max(1, preview.winfo_height()-4)
+            if available_w < 100 or available_h < 100:
+                return
+            ratio = min(available_w/certified.width, available_h/certified.height, 1)
+            size = (max(1, int(certified.width*ratio)), max(1, int(certified.height*ratio)))
+            if getattr(preview, "_image_size", None) == size:
+                return
+            thumb = certified.resize(size, Image.Resampling.LANCZOS)
+            img = ImageTk.PhotoImage(thumb, master=w)
+            preview.configure(image=img)
+            preview.image = img
+            preview._image_size = size
+
+        # Đặt ảnh ban đầu vừa khung, sau đó tự co giãn khi thay đổi kích thước.
+        thumb = certified.copy()
+        thumb.thumbnail((665, 425), Image.Resampling.LANCZOS)
+        preview.image = ImageTk.PhotoImage(thumb, master=w)
+        preview.configure(image=preview.image)
+        preview._image_size = thumb.size
+        preview.bind("<Configure>", update_preview)
+
+        qr_panel = tk.Frame(body, bg=SURFACE, width=245, padx=10)
+        qr_panel.grid(row=0, column=1, sticky="n", pady=6)
+        tk.Label(qr_panel, text="QUÉT QR XEM CHỨNG NHẬN", bg=SURFACE, fg=NAVY,
+                 font=("Segoe UI", 11, "bold")).pack(pady=(0, 8))
+        scale = max(2, min(6, 230 // (len(matrix) + 8)))
+        photo = tk.PhotoImage(master=w, data=base64.b64encode(certificates.qr_png(matrix, scale)).decode(), format="png")
+        qr_label = tk.Label(qr_panel, image=photo, bg="white")
+        qr_label.image = photo
+        qr_label.pack()
+        hint = ("Kết nối điện thoại và máy tính cùng Wi-Fi, giữ cửa sổ này mở rồi quét QR để xem ảnh."
+                if share.host != "127.0.0.1" else
+                "Chưa tìm thấy IP mạng nội bộ. Có thể xem ảnh trên máy này; hãy kết nối Wi-Fi rồi mở lại.")
+        tk.Label(qr_panel, text=hint, bg=SURFACE, fg=TEXT_MUTED,
+                 wraplength=225, justify="center").pack(pady=8)
+        ttk.Button(qr_panel, text="Mở ảnh trên trình duyệt",
+                   command=lambda: webbrowser.open(share.url)).pack(fill="x", pady=3)
+
+        ttk.Button(qr_panel, text="Tải ảnh xuống",
+                   command=lambda: save_file("image")).pack(fill="x", pady=3)
+        tk.Label(qr_panel, text="Liên kết hết hiệu lực khi đóng cửa sổ. Không chia sẻ mã QR với người lạ.",
+                 bg=SURFACE, fg=TEXT_MUTED, wraplength=225, justify="center").pack(pady=5)
+
+        def save_file(kind):
+            extension = ".pdf" if kind == "pdf" else ".png"
+            suffix = "-QR" if kind == "qr" else ""
+            path = filedialog.asksaveasfilename(parent=w, title="Lưu giấy chứng nhận",
+                    defaultextension=extension, initialfile=record["certificate_id"] + suffix + extension,
+                    filetypes=[("Tài liệu PDF", "*.pdf")] if kind == "pdf" else [("Ảnh PNG", "*.png")])
+            if not path:
+                return
+            try:
+                if kind == "pdf":
+                    certificates.export_pdf(record, path, share.url)
+                elif kind == "qr":
+                    Path(path).write_bytes(certificates.qr_png(matrix, 8))
+                else:
+                    Path(path).write_bytes(share.image)
+                messagebox.showinfo("Thành công", "Đã tải ảnh giấy chứng nhận xuống." if kind == "image" else ("Đã lưu mã QR. Mã QR chỉ mở ảnh khi cửa sổ chứng nhận còn hoạt động." if kind == "qr" else "Đã lưu giấy chứng nhận PDF."), parent=w)
+            except ImportError:
+                messagebox.showinfo("Cần cài thư viện", "Chạy CAI_THU_VIEN_PDF.bat rồi thử lại.", parent=w)
+            except Exception as exc:
+                messagebox.showerror("Không thể lưu", str(exc), parent=w)
+
+        actions = ttk.Frame(w, padding=(12, 0, 12, 12))
+        actions.pack(fill="x")
+        ttk.Button(actions, text="Tải ảnh chứng nhận PNG", style="Primary.TButton",
+                   command=lambda: save_file("image")).pack(side="left")
+        ttk.Button(actions, text="Tải PDF", command=lambda: save_file("pdf")).pack(side="left", padx=8)
+        ttk.Button(actions, text="Lưu ảnh QR", command=lambda: save_file("qr")).pack(side="left")
+        ttk.Button(actions, text="Quay lại", command=w.destroy).pack(side="right")
 
     def cancel_my_application(self):
         v = self.selected(self.my_tree)
