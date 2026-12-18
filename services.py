@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from . import storage
+from .validation import validate_student_id
 from .models import Scholarship, Application, scholarship_from_dict, GROUPS, category_group
 
 
@@ -104,11 +105,28 @@ class ScholarshipService:
             raise BusinessError("Nhóm học bổng không hợp lệ.")
         return category, group
 
+    def approved_count(self, scholarship_code):
+        """Số hồ sơ đã duyệt của đúng mã học bổng."""
+        return sum(1 for a in self.applications
+                   if a.scholarship_code.casefold() == scholarship_code.casefold()
+                   and a.status == "Đã duyệt")
+
+    def total_budget(self, scholarship_code):
+        s = self.get_scholarship(scholarship_code)
+        return s.fund * s.total_slots
+
+    def available_budget(self, scholarship_code):
+        """Ngân sách hiện hành trừ giá trị các hồ sơ đã duyệt."""
+        s = self.get_scholarship(scholarship_code)
+        return self.total_budget(s.code) - s.fund * self.approved_count(s.code)
+
     def classification_rows(self):
         """Mỗi học bổng một dòng, không gộp các học bổng khác nhau."""
         items = sorted(self.scholarships, key=lambda s: (list(GROUPS).index(s.group), s.name.casefold(), s.code))
-        return [(s.group, s.name, s.total_slots, f">= {s.min_gpa:.2f}",
-                 f">= {s.min_training_score} điểm") for s in items]
+        return [(s.group, s.name, f"{self.approved_count(s.code)}/{s.total_slots}",
+                 f">= {s.min_gpa:.2f}", f">= {s.min_training_score} điểm",
+                 f"{self.total_budget(s.code):,.0f} VNĐ".replace(",", "."),
+                 f"{self.available_budget(s.code):,.0f} VNĐ".replace(",", ".")) for s in items]
 
     def get_scholarship(self, code):
         for s in self.scholarships:
@@ -158,8 +176,12 @@ class ScholarshipService:
         evidence_path="",
         evidence_paths=None,
     ):
-        if not student_id.strip() or not student_name.strip():
-            raise BusinessError("MSSV và họ tên không được để trống.")
+        try:
+            student_id = validate_student_id(student_id)
+        except ValueError as exc:
+            raise BusinessError(str(exc)) from exc
+        if not student_name.strip():
+            raise BusinessError("Họ tên không được để trống.")
         if not 0 <= gpa <= 10:
             raise BusinessError("GPA phải nằm trong khoảng 0 đến 10.")
         if not 0 <= training_score <= 100:
@@ -189,7 +211,15 @@ class ScholarshipService:
         if duplicate:
             raise BusinessError("Bạn đã có hồ sơ cho học bổng này.")
 
-        stored_paths = self.store_evidences(evidence_paths if evidence_paths is not None else evidence_path)
+        proofs = evidence_paths if evidence_paths is not None else evidence_path
+        if isinstance(proofs, (str, Path)):
+            proofs = [proofs] if str(proofs).strip() else []
+        else:
+            proofs = list(proofs or [])
+        if s.evidence_details[2] and not any(
+                Path(proof).suffix.lower() in (".png", ".jpg", ".jpeg") for proof in proofs):
+            raise BusinessError(s.evidence_details[1] + " Vui lòng đính kèm ít nhất một ảnh PNG/JPG/JPEG.")
+        stored_paths = self.store_evidences(proofs)
         app = Application(
             application_id=uuid4().hex[:8].upper(),
             student_id=student_id.strip(),
