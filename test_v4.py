@@ -16,10 +16,10 @@ class GroupTests(unittest.TestCase):
                 group = list(GROUPS)[1]
                 for code, slots in [('A', 10), ('B', 20)]:
                     svc.add_scholarship(code, 'Same name', 100, 8, slots, '2099-01-01', group=group)
-                self.assertEqual([r[2] for r in svc.classification_rows()], [10, 20])
+                self.assertEqual([r[2] for r in svc.classification_rows()], ["0/10", "0/20"])
                 svc.update_scholarship('A', name='New name', slots=15, group=list(GROUPS)[0])
                 svc = ScholarshipService()
-                self.assertEqual(svc.classification_rows()[0][:3], (list(GROUPS)[0], 'New name', 15))
+                self.assertEqual(svc.classification_rows()[0][:3], (list(GROUPS)[0], 'New name', '0/15'))
                 svc.delete_scholarship('B')
                 self.assertEqual(len(svc.classification_rows()), 1)
                 with self.assertRaises(BusinessError):
