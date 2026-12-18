@@ -32,6 +32,30 @@ class Scholarship:
     def available_slots(self):
         return self.total_slots - self.awarded_slots
 
+    @property
+    def evidence_details(self):
+        """(Tên ngắn, hướng dẫn đầy đủ, yêu cầu có ít nhất một ảnh)."""
+        base = "Cần cung cấp minh chứng kết quả học tập và rèn luyện."
+        summary = "Kết quả học tập và rèn luyện"
+        text = f"{self.name} {self.category}".casefold()
+        if self.group == "Học bổng tài năng và nghiên cứu":
+            return ("KQ học tập, rèn luyện + ảnh giải thưởng",
+                    base + " Kèm ảnh giấy chứng nhận đạt từ giải Khuyến khích trở lên tại cuộc thi cấp khoa trở lên.", True)
+        if self.group == "Học bổng hỗ trợ" and ("vượt khó" in text or "hoàn cảnh khó khăn" in text or "hộ nghèo" in text):
+            return ("KQ học tập, rèn luyện + ảnh hộ nghèo/cận nghèo",
+                    base + " Kèm ảnh giấy chứng nhận hộ nghèo hoặc hộ cận nghèo.", True)
+        if self.group == "Học bổng hỗ trợ":
+            return ("KQ học tập, rèn luyện + ảnh chứng nhận bệnh viện",
+                    base + " Kèm ảnh giấy chứng nhận bệnh hiểm nghèo do bệnh viện cấp cho bạn thân hoặc người trong gia đình.", True)
+        if "stem" in text:
+            return ("KQ học tập, rèn luyện + ảnh chứng nhận STEM",
+                    base + " Kèm ảnh giấy chứng nhận đang theo học ngành STEM.", True)
+        return (summary, base, False)
+
+    @property
+    def has_special_evidence(self):
+        return self.evidence_details[2]
+
     def calculate_score(self, gpa, training_score):
         """Điểm xét mặc định: GPA 70%, điểm rèn luyện 30%. Thang điểm 100."""
         return float(gpa) * 10 * 0.7 + float(training_score) * 0.3
