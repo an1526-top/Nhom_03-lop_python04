@@ -1,9 +1,12 @@
 """Xac thuc tai khoan sinh vien va tai khoan Admin mac dinh."""
-import json, hashlib, secrets, re, hmac, time
+import json, hashlib, secrets, re, hmac, time, threading
 from pathlib import Path
 from datetime import datetime
+from .app_paths import get_data_dir
+from .validation import validate_student_id
+from .email_sender import send_otp_email
 
-DATA_DIR = Path(__file__).resolve().parent.parent / 'data'
+DATA_DIR = get_data_dir()
 USERS_FILE = DATA_DIR / 'users.json'
 NOTIFICATIONS_FILE = DATA_DIR / 'notifications.json'
 ADMIN_USERNAME = 'Admin'
@@ -50,8 +53,7 @@ def register(username, password, full_name, student_id, email=''):
         raise ValueError('Mật khẩu phải có ít nhất 6 ký tự.')
     if not full_name.strip():
         raise ValueError('Vui lòng nhập họ và tên.')
-    if not student_id.strip():
-        raise ValueError('Vui lòng nhập mã số sinh viên (MSSV).')
+    student_id = validate_student_id(student_id)
     clean_email = validate_email(email)
 
     users = _read(USERS_FILE)
@@ -115,14 +117,17 @@ def change_password(username, old_password, new_password):
 
 
 
-# OTP reset password: OTP chỉ tồn tại trong bộ nhớ và tự hết hạn sau 5 phút.
+# OTP chỉ tồn tại trong bộ nhớ; không hiển thị trên giao diện.
 _OTP_SESSIONS = {}
+_OTP_PENDING = set()
+_OTP_LOCK = threading.Lock()
 OTP_TTL_SECONDS = 300
 OTP_MAX_ATTEMPTS = 5
+OTP_RESEND_SECONDS = 60
 
 
 def send_password_reset_otp(email):
-    """Tạo OTP 6 số để demo khôi phục mật khẩu, không cần gửi email."""
+    """Gửi OTP 6 số qua email đã đăng ký, không trả mã cho giao diện."""
     clean_email = validate_email(email)
     users = _read(USERS_FILE)
     user = next((u for u in users if u.get("email", "").lower() == clean_email), None)
@@ -131,15 +136,31 @@ def send_password_reset_otp(email):
     if user.get("role") == "admin":
         raise ValueError("Tài khoản quản trị cần được cấp lại mật khẩu bởi người quản trị hệ thống.")
 
+    with _OTP_LOCK:
+        now = time.monotonic()
+        session = _OTP_SESSIONS.get(clean_email)
+        if clean_email in _OTP_PENDING:
+            raise ValueError("Đang gửi mã OTP. Vui lòng chờ.")
+        if session and now - session.get("sent_at", 0) < OTP_RESEND_SECONDS:
+            remaining = int(OTP_RESEND_SECONDS - (now-session["sent_at"])) + 1
+            raise ValueError(f"Vui lòng chờ {remaining} giây trước khi gửi lại mã.")
+        _OTP_PENDING.add(clean_email)
+
     otp = f"{secrets.randbelow(1_000_000):06d}"
-    _OTP_SESSIONS[clean_email] = {
-        "digest": hashlib.sha256(otp.encode()).hexdigest(),
-        "expires_at": time.time() + OTP_TTL_SECONDS,
-        "attempts": 0,
-        "username": user["username"],
-    }
-    # Trả OTP cho giao diện để hiển thị trong bản demo.
-    return otp
+    try:
+        send_otp_email(clean_email, otp)
+        sent_at = time.monotonic()
+        with _OTP_LOCK:
+            _OTP_SESSIONS[clean_email] = {
+                "digest": hashlib.sha256(otp.encode()).hexdigest(),
+                "expires_at": sent_at + OTP_TTL_SECONDS,
+                "sent_at": sent_at,
+                "attempts": 0,
+                "username": user["username"],
+            }
+    finally:
+        with _OTP_LOCK:
+            _OTP_PENDING.discard(clean_email)
 
 
 def reset_password_with_otp(email, otp, new_password):
@@ -147,29 +168,30 @@ def reset_password_with_otp(email, otp, new_password):
     clean_email = validate_email(email)
     if len(new_password or "") < 6:
         raise ValueError("Mật khẩu mới phải có ít nhất 6 ký tự.")
-    session = _OTP_SESSIONS.get(clean_email)
-    if not session:
-        raise ValueError("Bạn chưa yêu cầu mã OTP hoặc mã đã được sử dụng. Hãy gửi mã mới.")
-    if time.time() > session["expires_at"]:
-        _OTP_SESSIONS.pop(clean_email, None)
-        raise ValueError("Mã OTP đã hết hạn. Vui lòng yêu cầu mã mới.")
-    session["attempts"] += 1
-    supplied_digest = hashlib.sha256((otp or "").strip().encode()).hexdigest()
-    if not hmac.compare_digest(session["digest"], supplied_digest):
-        if session["attempts"] >= OTP_MAX_ATTEMPTS:
+    with _OTP_LOCK:
+        session = _OTP_SESSIONS.get(clean_email)
+        if not session:
+            raise ValueError("Bạn chưa yêu cầu mã OTP hoặc mã đã được sử dụng. Hãy gửi mã mới.")
+        if time.monotonic() > session["expires_at"]:
             _OTP_SESSIONS.pop(clean_email, None)
-            raise ValueError("Bạn đã nhập sai OTP quá 5 lần. Vui lòng yêu cầu mã mới.")
-        raise ValueError(f"Mã OTP không chính xác. Bạn còn {OTP_MAX_ATTEMPTS - session['attempts']} lần thử.")
-    users = _read(USERS_FILE)
-    user = next((u for u in users if u.get("email", "").lower() == clean_email), None)
-    if user is None:
+            raise ValueError("Mã OTP đã hết hạn. Vui lòng yêu cầu mã mới.")
+        session["attempts"] += 1
+        supplied_digest = hashlib.sha256((otp or "").strip().encode()).hexdigest()
+        if not hmac.compare_digest(session["digest"], supplied_digest):
+            if session["attempts"] >= OTP_MAX_ATTEMPTS:
+                _OTP_SESSIONS.pop(clean_email, None)
+                raise ValueError("Bạn đã nhập sai OTP quá 5 lần. Vui lòng yêu cầu mã mới.")
+            raise ValueError(f"Mã OTP không chính xác. Bạn còn {OTP_MAX_ATTEMPTS - session['attempts']} lần thử.")
+        users = _read(USERS_FILE)
+        user = next((u for u in users if u.get("email", "").lower() == clean_email), None)
+        if user is None:
+            _OTP_SESSIONS.pop(clean_email, None)
+            raise ValueError("Không tìm thấy tài khoản.")
+        salt = secrets.token_hex(16)
+        user["salt"] = salt
+        user["password_hash"] = _hash(new_password, salt)
+        _write(USERS_FILE, users)
         _OTP_SESSIONS.pop(clean_email, None)
-        raise ValueError("Không tìm thấy tài khoản.")
-    salt = secrets.token_hex(16)
-    user["salt"] = salt
-    user["password_hash"] = _hash(new_password, salt)
-    _write(USERS_FILE, users)
-    _OTP_SESSIONS.pop(clean_email, None)
 
 
 def add_notification(username, message):
