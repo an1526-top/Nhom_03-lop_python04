@@ -1,7 +1,8 @@
 import json
 from pathlib import Path
+from .app_paths import get_data_dir
 
-DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+DATA_DIR = get_data_dir()
 SCHOLARSHIPS_FILE = DATA_DIR / "scholarships.json"
 APPLICATIONS_FILE = DATA_DIR / "applications.json"
 
